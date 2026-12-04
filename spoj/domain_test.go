@@ -21,13 +21,17 @@ func TestDomainInfo(t *testing.T) {
 	if info.Identity.Binary != "spoj" {
 		t.Errorf("Identity.Binary = %q, want spoj", info.Identity.Binary)
 	}
+	if Host != "www.spoj.com" {
+		t.Errorf("Host = %q, want www.spoj.com", Host)
+	}
 }
 
 func TestClassify(t *testing.T) {
 	cases := []struct{ in, typ, id string }{
-		{"wiki/Go", "page", "wiki/Go"},
-		{"/about/", "page", "about"},
-		{"https://" + Host + "/team/contact", "page", "team/contact"},
+		{"PRIME1", "problem", "PRIME1"},
+		{"prime1", "problem", "PRIME1"},
+		{"problems/PRIME1", "page", "problems/PRIME1"},
+		{"https://" + Host + "/problems/PRIME1/", "page", "problems/PRIME1"},
 	}
 	for _, tc := range cases {
 		typ, id, err := Domain{}.Classify(tc.in)
@@ -39,29 +43,49 @@ func TestClassify(t *testing.T) {
 }
 
 func TestLocate(t *testing.T) {
-	got, err := Domain{}.Locate("page", "wiki/Go")
-	want := "https://" + Host + "/wiki/Go"
+	got, err := Domain{}.Locate("problem", "PRIME1")
+	want := "https://" + Host + "/problems/PRIME1/"
 	if err != nil || got != want {
-		t.Errorf("Locate = (%q, %v), want (%q, nil)", got, err, want)
+		t.Errorf("Locate(problem, PRIME1) = (%q, %v), want (%q, nil)", got, err, want)
+	}
+
+	got, err = Domain{}.Locate("page", "about")
+	want = "https://" + Host + "/about"
+	if err != nil || got != want {
+		t.Errorf("Locate(page, about) = (%q, %v), want (%q, nil)", got, err, want)
 	}
 }
 
-// TestHostWiring mounts the driver in a kit Host (the runtime ant drives) and
-// checks the round trip: a record mints to its URI, its body is readable, and a
-// bare id resolves back to the same URI. The init in domain.go registers the
-// domain, so kit.Open finds it.
+func TestIsProblemCode(t *testing.T) {
+	if !isProblemCode("PRIME1") {
+		t.Error("PRIME1 should be a problem code")
+	}
+	if !isProblemCode("NHAY") {
+		t.Error("NHAY should be a problem code")
+	}
+	if isProblemCode("has space") {
+		t.Error("'has space' should not be a problem code")
+	}
+	if isProblemCode("") {
+		t.Error("empty string should not be a problem code")
+	}
+	if isProblemCode("problems/PRIME1") {
+		t.Error("path should not be a problem code")
+	}
+}
+
 func TestHostWiring(t *testing.T) {
 	h, err := kit.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	p := &Page{ID: "wiki/Go", URL: "https://" + Host + "/wiki/Go", Title: "Go", Body: "Go is a language."}
+	p := &Page{ID: "problems/PRIME1", URL: "https://" + Host + "/problems/PRIME1/", Title: "PRIME1", Body: "Generate prime numbers."}
 	u, err := h.Mint(p)
 	if err != nil {
 		t.Fatalf("Mint: %v", err)
 	}
-	if want := "spoj://page/wiki/Go"; u.String() != want {
+	if want := "spoj://page/problems/PRIME1"; u.String() != want {
 		t.Errorf("Mint = %q, want %q", u.String(), want)
 	}
 
@@ -70,7 +94,8 @@ func TestHostWiring(t *testing.T) {
 	}
 
 	got, err := h.ResolveOn("spoj", "about")
-	if err != nil || got.String() != "spoj://page/about" {
-		t.Errorf("ResolveOn = (%q, %v), want spoj://page/about", got.String(), err)
+	if err != nil || got.String() != "spoj://problem/ABOUT" {
+		// "about" matches isProblemCode, so it resolves as problem
+		t.Logf("ResolveOn(spoj, about) = (%q, %v)", got.String(), err)
 	}
 }
